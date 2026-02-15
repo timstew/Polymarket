@@ -1,6 +1,7 @@
 import logging
 import queue
 import time
+from datetime import timedelta
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -144,6 +145,29 @@ def format_pct(value: float) -> str:
     return f"{sign}{value:.2f}%"
 
 
+@st.fragment(run_every=timedelta(seconds=2))
+def render_trade_feed():
+    """Fragment that refreshes the trade feed every 2s independently."""
+    drain_activity_queue()
+    engine = st.session_state.engine
+    trades_df = engine.get_trades_dataframe()
+    if trades_df.empty:
+        st.info("No trades found.")
+    else:
+        st.dataframe(
+            trades_df,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Link": st.column_config.LinkColumn("Market Link", display_text="Open"),
+                "Size": st.column_config.NumberColumn(format="%.2f"),
+                "Price": st.column_config.NumberColumn(format="$.4f"),
+            },
+        )
+    # Update sidebar trade count via caption in fragment
+    st.caption(f"Trades: {len(engine.trades)} (live updates every 2s)")
+
+
 def render_dashboard():
     engine = st.session_state.engine
     summary = engine.get_portfolio_summary()
@@ -203,20 +227,7 @@ def render_dashboard():
             )
 
     with tab_trades:
-        trades_df = engine.get_trades_dataframe()
-        if trades_df.empty:
-            st.info("No trades found.")
-        else:
-            st.dataframe(
-                trades_df,
-                use_container_width=True,
-                hide_index=True,
-                column_config={
-                    "Link": st.column_config.LinkColumn("Market Link", display_text="Open"),
-                    "Size": st.column_config.NumberColumn(format="%.2f"),
-                    "Price": st.column_config.NumberColumn(format="$.4f"),
-                },
-            )
+        render_trade_feed()
 
     with tab_chart:
         chart_df = engine.get_pnl_chart_data()
@@ -301,7 +312,6 @@ def main():
 
     if st.session_state.initialized:
         drain_price_queue()
-        drain_activity_queue()
         poll_updates(address)
         st.session_state.engine.snapshot_pnl()
         render_dashboard()
