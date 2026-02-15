@@ -54,7 +54,7 @@ class TestWithWallet:
         expect(page.get_by_text("Unrealized P&L")).to_be_visible()
         expect(page.get_by_text("Realized P&L", exact=True)).to_be_visible()
         expect(page.get_by_text("Total P&L", exact=True)).to_be_visible()
-        expect(page.get_by_text("Positions", exact=True)).to_be_visible()
+        expect(page.get_by_text("Markets", exact=True)).to_be_visible()
 
     def test_positions_tab_has_data(self, page: Page):
         # Open Positions tab should be active by default

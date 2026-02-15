@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import datetime
 from typing import Optional
 
@@ -69,7 +70,7 @@ class PnLEngine:
             total_realized_pnl=total_realized,
             total_pnl=total_pnl,
             total_pnl_percent=pct,
-            num_positions=len(positions),
+            num_positions=len({p.condition_id for p in positions}),
         )
 
     def snapshot_pnl(self) -> None:
@@ -83,22 +84,50 @@ class PnLEngine:
         if not self.positions:
             return pd.DataFrame()
 
-        rows = []
+        # Group positions by condition_id (market)
+        by_market: dict[str, list[Position]] = defaultdict(list)
         for p in self.positions.values():
-            slug = p.event_slug or p.slug
+            by_market[p.condition_id].append(p)
+
+        rows = []
+        for positions in by_market.values():
+            first = positions[0]
+            slug = first.event_slug or first.slug
             url = f"https://polymarket.com/event/{slug}" if slug else ""
+
+            total_value = sum(p.current_value for p in positions)
+            total_cost = sum(p.initial_value for p in positions)
+            total_pnl = sum(p.cash_pnl for p in positions)
+            total_realized = sum(p.realized_pnl for p in positions)
+            pnl_pct = (total_pnl / total_cost * 100) if total_cost > 0 else 0.0
+            total_size = sum(p.size for p in positions)
+
+            if len(positions) == 1:
+                outcome = first.outcome
+                size_str = f"{first.size:.2f} {first.outcome}"
+                avg_price = first.avg_price
+                cur_price = first.cur_price
+            else:
+                outcomes = sorted(p.outcome for p in positions)
+                outcome = " / ".join(outcomes)
+                size_parts = [f"{p.size:.2f} {p.outcome}" for p in
+                              sorted(positions, key=lambda p: p.outcome)]
+                size_str = ", ".join(size_parts)
+                avg_price = sum(p.avg_price * p.size for p in positions) / total_size if total_size > 0 else 0.0
+                cur_price = sum(p.cur_price * p.size for p in positions) / total_size if total_size > 0 else 0.0
+
             rows.append(
                 {
-                    "Market": p.title,
-                    "Outcome": p.outcome,
-                    "Size": p.size,
-                    "Avg Price": p.avg_price,
-                    "Cur Price": p.cur_price,
-                    "Value": p.current_value,
-                    "Cost": p.initial_value,
-                    "P&L": p.cash_pnl,
-                    "P&L %": p.percent_pnl,
-                    "Realized": p.realized_pnl,
+                    "Market": first.title,
+                    "Outcome": outcome,
+                    "Size": size_str,
+                    "Avg Price": avg_price,
+                    "Cur Price": cur_price,
+                    "Value": total_value,
+                    "Cost": total_cost,
+                    "P&L": total_pnl,
+                    "P&L %": pnl_pct,
+                    "Realized": total_realized,
                     "Link": url,
                 }
             )

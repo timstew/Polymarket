@@ -117,5 +117,46 @@ def sample_activity_response():
 
 
 @pytest.fixture
+def sample_same_market_positions():
+    """Two positions (Yes + No) for the same market (same condition_id)."""
+    from src.models import Position
+
+    return [
+        Position(
+            asset="token_yes",
+            condition_id="0xaaa",
+            outcome="Yes",
+            size=100.0,
+            avg_price=0.45,
+            cur_price=0.57,
+            initial_value=45.0,
+            current_value=57.0,
+            cash_pnl=12.0,
+            percent_pnl=26.67,
+            realized_pnl=5.50,
+            title="Market A",
+            slug="market-a",
+            event_slug="market-a-event",
+        ),
+        Position(
+            asset="token_no",
+            condition_id="0xaaa",
+            outcome="No",
+            size=50.0,
+            avg_price=0.55,
+            cur_price=0.43,
+            initial_value=27.5,
+            current_value=21.5,
+            cash_pnl=-6.0,
+            percent_pnl=-21.82,
+            realized_pnl=2.0,
+            title="Market A",
+            slug="market-a",
+            event_slug="market-a-event",
+        ),
+    ]
+
+
+@pytest.fixture
 def sample_empty_response():
     return []

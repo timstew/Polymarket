@@ -195,7 +195,7 @@ def render_dashboard():
             delta=format_pct(summary.total_pnl_percent),
         )
     with col5:
-        st.metric("Positions", summary.num_positions)
+        st.metric("Markets", summary.num_positions)
 
     st.divider()
 
@@ -222,7 +222,7 @@ def render_dashboard():
                     "P&L": st.column_config.NumberColumn(format="$%.2f"),
                     "P&L %": st.column_config.NumberColumn(format="%.2f%%"),
                     "Realized": st.column_config.NumberColumn(format="$%.2f"),
-                    "Size": st.column_config.NumberColumn(format="%.2f"),
+                    "Size": st.column_config.TextColumn("Size"),
                 },
             )
 

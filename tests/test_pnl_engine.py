@@ -133,6 +133,13 @@ class TestPortfolioSummary:
         assert summary.total_pnl_percent == 0.0
         assert summary.num_positions == 0
 
+    def test_num_positions_counts_markets(self, engine, sample_same_market_positions):
+        """num_positions should count unique markets (condition_ids), not tokens."""
+        engine.load_positions(sample_same_market_positions)
+        summary = engine.get_portfolio_summary()
+        # 2 tokens but 1 market (same condition_id)
+        assert summary.num_positions == 1
+
 
 class TestLoadTrades:
     def test_loads_trades_from_raw(self, engine, sample_trade_response):
@@ -218,6 +225,7 @@ class TestPnLHistory:
 
 class TestDataFrames:
     def test_positions_dataframe(self, engine, two_positions):
+        """Two positions with different condition_ids → 2 rows (one per market)."""
         engine.load_positions(two_positions)
         df = engine.get_positions_dataframe()
         assert len(df) == 2
@@ -229,6 +237,66 @@ class TestDataFrames:
     def test_positions_dataframe_empty(self, engine):
         df = engine.get_positions_dataframe()
         assert len(df) == 0
+
+    def test_positions_dataframe_consolidates_same_market(
+        self, engine, sample_same_market_positions
+    ):
+        """Yes + No of same market (same condition_id) → 1 consolidated row."""
+        engine.load_positions(sample_same_market_positions)
+        df = engine.get_positions_dataframe()
+        assert len(df) == 1
+
+        row = df.iloc[0]
+        assert row["Market"] == "Market A"
+        # Combined P&L: 12.0 + (-6.0) = 6.0
+        assert row["P&L"] == pytest.approx(6.0)
+        # Combined Value: 57.0 + 21.5 = 78.5
+        assert row["Value"] == pytest.approx(78.5)
+        # Combined Cost: 45.0 + 27.5 = 72.5
+        assert row["Cost"] == pytest.approx(72.5)
+        # P&L %: 6.0 / 72.5 * 100 = 8.2758...
+        assert row["P&L %"] == pytest.approx(8.2758, rel=0.01)
+        # Combined Realized: 5.50 + 2.0 = 7.50
+        assert row["Realized"] == pytest.approx(7.50)
+        # Outcome should show both sides
+        assert "Yes" in row["Outcome"]
+        assert "No" in row["Outcome"]
+        # Size should describe both sides
+        assert "Yes" in str(row["Size"])
+        assert "No" in str(row["Size"])
+
+    def test_positions_dataframe_mixed(self, engine, sample_same_market_positions):
+        """2 positions sharing a market + 1 standalone → 2 rows."""
+        standalone = Position(
+            asset="token_c",
+            condition_id="0xbbb",
+            outcome="Yes",
+            size=30.0,
+            avg_price=0.60,
+            cur_price=0.70,
+            initial_value=18.0,
+            current_value=21.0,
+            cash_pnl=3.0,
+            percent_pnl=16.67,
+            realized_pnl=0.0,
+            title="Market B",
+            slug="market-b",
+        )
+        all_positions = sample_same_market_positions + [standalone]
+        engine.load_positions(all_positions)
+        df = engine.get_positions_dataframe()
+        assert len(df) == 2
+        markets = set(df["Market"].tolist())
+        assert markets == {"Market A", "Market B"}
+
+    def test_positions_dataframe_single_side(self, engine, two_positions):
+        """Single-side position shows simple outcome."""
+        engine.load_positions([two_positions[0]])
+        df = engine.get_positions_dataframe()
+        assert len(df) == 1
+        row = df.iloc[0]
+        assert row["Outcome"] == "Yes"
+        assert "100" in str(row["Size"])
 
     def test_trades_dataframe(self, engine, sample_trade_response):
         engine.load_trades_from_raw(sample_trade_response)
