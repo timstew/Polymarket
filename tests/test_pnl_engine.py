@@ -264,6 +264,12 @@ class TestDataFrames:
         # Size should describe both sides
         assert "Yes" in str(row["Size"])
         assert "No" in str(row["Size"])
+        # Bar columns: Yes=100/(100+50)=66.67%, No=50/(100+50)=33.33%
+        assert row["Yes %"] == pytest.approx(66.67, rel=0.01)
+        assert row["No %"] == pytest.approx(33.33, rel=0.01)
+        # Exposure bar: 3 red + 7 green (rounded from 33%/67%)
+        assert "🟥" in row["Exposure"]
+        assert "🟩" in row["Exposure"]
 
     def test_positions_dataframe_mixed(self, engine, sample_same_market_positions):
         """2 positions sharing a market + 1 standalone → 2 rows."""
@@ -297,6 +303,23 @@ class TestDataFrames:
         row = df.iloc[0]
         assert row["Outcome"] == "Yes"
         assert "100" in str(row["Size"])
+        # Single Yes position: Yes=100%, No=0%
+        assert row["Yes %"] == pytest.approx(100.0)
+        assert row["No %"] == pytest.approx(0.0)
+        # All green bar
+        assert "🟥" not in row["Exposure"]
+        assert "🟩" in row["Exposure"]
+
+    def test_positions_dataframe_single_no_side(self, engine, two_positions):
+        """Single No position: Yes=0%, No=100%."""
+        engine.load_positions([two_positions[1]])  # Market B, No
+        df = engine.get_positions_dataframe()
+        row = df.iloc[0]
+        assert row["Yes %"] == pytest.approx(0.0)
+        assert row["No %"] == pytest.approx(100.0)
+        # All red bar
+        assert "🟥" in row["Exposure"]
+        assert "🟩" not in row["Exposure"]
 
     def test_trades_dataframe(self, engine, sample_trade_response):
         engine.load_trades_from_raw(sample_trade_response)

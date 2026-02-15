@@ -223,6 +223,9 @@ def render_dashboard():
                     "P&L %": st.column_config.NumberColumn(format="%.2f%%"),
                     "Realized": st.column_config.NumberColumn(format="$%.2f"),
                     "Size": st.column_config.TextColumn("Size"),
+                    "Exposure": st.column_config.TextColumn("Exposure", width="medium"),
+                    "No %": None,
+                    "Yes %": None,
                 },
             )
 

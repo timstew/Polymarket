@@ -102,6 +102,16 @@ class PnLEngine:
             pnl_pct = (total_pnl / total_cost * 100) if total_cost > 0 else 0.0
             total_size = sum(p.size for p in positions)
 
+            yes_size = sum(p.size for p in positions if p.outcome == "Yes")
+            no_size = sum(p.size for p in positions if p.outcome == "No")
+            yes_pct = (yes_size / total_size * 100) if total_size > 0 else 0.0
+            no_pct = (no_size / total_size * 100) if total_size > 0 else 0.0
+
+            bar_width = 10
+            no_blocks = round(no_pct / 100 * bar_width)
+            yes_blocks = bar_width - no_blocks
+            exposure_bar = "🟥" * no_blocks + "🟩" * yes_blocks
+
             if len(positions) == 1:
                 outcome = first.outcome
                 size_str = f"{first.size:.2f} {first.outcome}"
@@ -121,6 +131,9 @@ class PnLEngine:
                     "Market": first.title,
                     "Outcome": outcome,
                     "Size": size_str,
+                    "Exposure": exposure_bar,
+                    "No %": no_pct,
+                    "Yes %": yes_pct,
                     "Avg Price": avg_price,
                     "Cur Price": cur_price,
                     "Value": total_value,
