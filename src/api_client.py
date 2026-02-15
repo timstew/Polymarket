@@ -56,6 +56,11 @@ class PolymarketDataClient:
         raw = self._get_json(self._trades_url, params=params)
         return [self._parse_trade(r) for r in raw]
 
+    def get_closed_positions_pnl(self, user_address: str) -> float:
+        """Fetch total realized P&L from closed/redeemed positions."""
+        raw = self._get_json(self._closed_url, params={"user": user_address})
+        return sum(float(r.get("realizedPnl", 0)) for r in raw)
+
     def get_activity(
         self,
         user_address: str,

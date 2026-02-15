@@ -119,6 +119,34 @@ class TestGetTrades:
         assert "after" not in params
 
 
+class TestGetClosedPositionsPnl:
+    def test_returns_total_realized_pnl(self, sample_closed_positions_response):
+        client = PolymarketDataClient()
+        with patch.object(client, "_get_json", return_value=sample_closed_positions_response):
+            total = client.get_closed_positions_pnl("0xuser123")
+
+        assert total == pytest.approx(43653.99)  # 41153.99 + 2500.00
+
+    def test_empty_closed_positions(self, sample_empty_response):
+        client = PolymarketDataClient()
+        with patch.object(client, "_get_json", return_value=sample_empty_response):
+            total = client.get_closed_positions_pnl("0xuser123")
+
+        assert total == 0.0
+
+    def test_passes_correct_params(self):
+        client = PolymarketDataClient()
+        mock_get = MagicMock(return_value=[])
+        client._get_json = mock_get
+        client.get_closed_positions_pnl("0xuser123")
+
+        call_args = mock_get.call_args
+        url = call_args[0][0]
+        params = call_args[1]["params"]
+        assert "closed-positions" in url
+        assert params["user"] == "0xuser123"
+
+
 class TestGetActivity:
     def test_returns_activity_events(self, sample_activity_response):
         client = PolymarketDataClient()

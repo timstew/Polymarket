@@ -15,6 +15,7 @@ class PnLEngine:
         self.pnl_history: list[tuple[datetime, float]] = []
         self.last_trade_timestamp: int = 0
         self._seen_tx_hashes: set[str] = set()
+        self.closed_realized_pnl: float = 0.0
         self._client = PolymarketDataClient()
 
     def load_positions(self, positions: list[Position]) -> None:
@@ -59,7 +60,8 @@ class PnLEngine:
         total_invested = sum(p.initial_value for p in positions)
         total_current = sum(p.current_value for p in positions)
         total_unrealized = sum(p.cash_pnl for p in positions)
-        total_realized = sum(p.realized_pnl for p in positions)
+        open_realized = sum(p.realized_pnl for p in positions)
+        total_realized = open_realized + self.closed_realized_pnl
         total_pnl = total_unrealized + total_realized
         pct = (total_pnl / total_invested * 100) if total_invested > 0 else 0.0
 

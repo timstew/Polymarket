@@ -49,6 +49,9 @@ def load_initial_data(address: str):
         positions = client.get_positions(address)
         engine.load_positions(positions)
 
+        # Load realized P&L from closed/redeemed markets
+        engine.closed_realized_pnl = client.get_closed_positions_pnl(address)
+
         # Load initial trades via /activity endpoint (richer data than /trades)
         activity_events = client.get_activity(address, limit=150)
         for event in activity_events:

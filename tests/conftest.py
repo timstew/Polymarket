@@ -158,5 +158,32 @@ def sample_same_market_positions():
 
 
 @pytest.fixture
+def sample_closed_positions_response():
+    """Sample response from GET /closed-positions?user=..."""
+    return [
+        {
+            "asset": "token_closed_1",
+            "conditionId": "0xclosed1",
+            "avgPrice": 0.28,
+            "totalBought": 71025.0,
+            "realizedPnl": 41153.99,
+            "curPrice": 1,
+            "title": "Bitcoin Up or Down - Feb 9",
+            "outcome": "Up",
+        },
+        {
+            "asset": "token_closed_2",
+            "conditionId": "0xclosed2",
+            "avgPrice": 0.50,
+            "totalBought": 5000.0,
+            "realizedPnl": 2500.00,
+            "curPrice": 1,
+            "title": "ETH Up or Down - Feb 9",
+            "outcome": "Up",
+        },
+    ]
+
+
+@pytest.fixture
 def sample_empty_response():
     return []

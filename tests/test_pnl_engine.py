@@ -140,6 +140,23 @@ class TestPortfolioSummary:
         # 2 tokens but 1 market (same condition_id)
         assert summary.num_positions == 1
 
+    def test_includes_closed_realized_pnl(self, engine, two_positions):
+        """Total realized includes both open position realized + closed market realized."""
+        engine.load_positions(two_positions)
+        engine.closed_realized_pnl = 1000.0
+        summary = engine.get_portfolio_summary()
+
+        # Open realized: 5.50 + 0.0 = 5.50, plus closed: 1000.0
+        assert summary.total_realized_pnl == pytest.approx(1005.50)
+        # Total: unrealized 2.0 + realized 1005.50 = 1007.50
+        assert summary.total_pnl == pytest.approx(1007.50)
+
+    def test_closed_pnl_zero_by_default(self, engine, two_positions):
+        """Without closed positions, realized is just from open positions."""
+        engine.load_positions(two_positions)
+        summary = engine.get_portfolio_summary()
+        assert summary.total_realized_pnl == pytest.approx(5.50)
+
 
 class TestLoadTrades:
     def test_loads_trades_from_raw(self, engine, sample_trade_response):
