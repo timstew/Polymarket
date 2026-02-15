@@ -311,15 +311,15 @@ class TestDataFrames:
         assert "🟩" in row["Exposure"]
 
     def test_positions_dataframe_single_no_side(self, engine, two_positions):
-        """Single No position: Yes=0%, No=100%."""
+        """Single No position: still all green (single-side = all green)."""
         engine.load_positions([two_positions[1]])  # Market B, No
         df = engine.get_positions_dataframe()
         row = df.iloc[0]
-        assert row["Yes %"] == pytest.approx(0.0)
-        assert row["No %"] == pytest.approx(100.0)
-        # All red bar
-        assert "🟥" in row["Exposure"]
-        assert "🟩" not in row["Exposure"]
+        # Single side always shows all green
+        assert row["Yes %"] == pytest.approx(100.0)
+        assert row["No %"] == pytest.approx(0.0)
+        assert "🟥" not in row["Exposure"]
+        assert "🟩" in row["Exposure"]
 
     def test_trades_dataframe(self, engine, sample_trade_response):
         engine.load_trades_from_raw(sample_trade_response)

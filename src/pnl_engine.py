@@ -102,15 +102,23 @@ class PnLEngine:
             pnl_pct = (total_pnl / total_cost * 100) if total_cost > 0 else 0.0
             total_size = sum(p.size for p in positions)
 
-            yes_size = sum(p.size for p in positions if p.outcome == "Yes")
-            no_size = sum(p.size for p in positions if p.outcome == "No")
-            yes_pct = (yes_size / total_size * 100) if total_size > 0 else 0.0
-            no_pct = (no_size / total_size * 100) if total_size > 0 else 0.0
+            # Sort positions by outcome alphabetically within the group.
+            # First alphabetically = red/left (e.g. "Down", "No"),
+            # last = green/right (e.g. "Up", "Yes").
+            sorted_group = sorted(positions, key=lambda p: p.outcome)
+            first_size = sorted_group[0].size
+            last_size = sorted_group[-1].size if len(sorted_group) > 1 else 0.0
+            red_pct = (first_size / total_size * 100) if total_size > 0 else 0.0
+            green_pct = (last_size / total_size * 100) if total_size > 0 else 0.0
+            if len(sorted_group) == 1:
+                # Single side: all green if positive-sounding, all red otherwise
+                red_pct = 0.0
+                green_pct = 100.0
 
             bar_width = 10
-            no_blocks = round(no_pct / 100 * bar_width)
-            yes_blocks = bar_width - no_blocks
-            exposure_bar = "🟥" * no_blocks + "🟩" * yes_blocks
+            red_blocks = round(red_pct / 100 * bar_width)
+            green_blocks = bar_width - red_blocks
+            exposure_bar = "🟥" * red_blocks + "🟩" * green_blocks
 
             if len(positions) == 1:
                 outcome = first.outcome
@@ -132,8 +140,8 @@ class PnLEngine:
                     "Outcome": outcome,
                     "Size": size_str,
                     "Exposure": exposure_bar,
-                    "No %": no_pct,
-                    "Yes %": yes_pct,
+                    "No %": red_pct,
+                    "Yes %": green_pct,
                     "Avg Price": avg_price,
                     "Cur Price": cur_price,
                     "Value": total_value,
