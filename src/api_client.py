@@ -3,6 +3,7 @@ from typing import Any, Optional
 import requests
 
 from src.config import (
+    ACTIVITY_ENDPOINT,
     CLOSED_POSITIONS_ENDPOINT,
     DEFAULT_POSITION_LIMIT,
     DEFAULT_TRADE_LIMIT,
@@ -10,7 +11,7 @@ from src.config import (
     POSITIONS_ENDPOINT,
     TRADES_ENDPOINT,
 )
-from src.models import Position, Trade
+from src.models import ActivityEvent, Position, Trade
 
 
 class PolymarketDataClient:
@@ -18,6 +19,7 @@ class PolymarketDataClient:
         self.session = requests.Session()
         self._positions_url = POSITIONS_ENDPOINT
         self._trades_url = TRADES_ENDPOINT
+        self._activity_url = ACTIVITY_ENDPOINT
         self._closed_url = CLOSED_POSITIONS_ENDPOINT
 
     def _get_json(self, url: str, **kwargs: Any) -> list[dict]:
@@ -53,6 +55,37 @@ class PolymarketDataClient:
             params["after"] = after_timestamp
         raw = self._get_json(self._trades_url, params=params)
         return [self._parse_trade(r) for r in raw]
+
+    def get_activity(
+        self,
+        user_address: str,
+        limit: int = 150,
+    ) -> list[ActivityEvent]:
+        params: dict[str, Any] = {
+            "user": user_address,
+            "limit": limit,
+        }
+        raw = self._get_json(self._activity_url, params=params)
+        return [self._parse_activity(r) for r in raw]
+
+    @staticmethod
+    def _parse_activity(data: dict) -> ActivityEvent:
+        return ActivityEvent(
+            user=data.get("user", ""),
+            proxy_wallet=data.get("proxyWallet", ""),
+            asset=data.get("asset", ""),
+            condition_id=data.get("conditionId", ""),
+            side=data.get("side", ""),
+            size=float(data.get("size", 0)),
+            usdc_size=float(data.get("usdcSize", 0)),
+            price=float(data.get("price", 0)),
+            timestamp=int(data.get("timestamp", 0)),
+            title=data.get("title", ""),
+            outcome=data.get("outcome", ""),
+            slug=data.get("slug", ""),
+            event_slug=data.get("eventSlug", ""),
+            transaction_hash=data.get("transactionHash", ""),
+        )
 
     @staticmethod
     def _parse_position(data: dict) -> Position:

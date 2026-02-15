@@ -78,5 +78,44 @@ def sample_trade_response():
 
 
 @pytest.fixture
+def sample_activity_response():
+    """Sample response from GET /activity?user=..."""
+    return [
+        {
+            "user": "0xuser123",
+            "proxyWallet": "0xuser123",
+            "asset": "52114319501245915516055106046884209969926127482827954674443846427813813222426",
+            "conditionId": "0xbd31dc8a20211944f6b70f31557f1001557b59905b7738480ca09bd4532f84af",
+            "side": "BUY",
+            "size": "50.0",
+            "usdcSize": "22.50",
+            "price": "0.45",
+            "timestamp": 1672290701,
+            "title": "Will BTC reach 100k?",
+            "outcome": "Yes",
+            "slug": "btc-100k",
+            "eventSlug": "btc-price",
+            "transactionHash": "0xabc123",
+        },
+        {
+            "user": "0xuser123",
+            "proxyWallet": "0xuser123",
+            "asset": "65818619657568813209874862839028259553866531201904278629458396157563119606816",
+            "conditionId": "0xdd22472e552920b8438158ea7238bfadfa4f736aa4cee91a6b86c39ead110917",
+            "side": "SELL",
+            "size": "25.0",
+            "usdcSize": "20.00",
+            "price": "0.80",
+            "timestamp": 1672290801,
+            "title": "Will ETH flip BTC?",
+            "outcome": "No",
+            "slug": "eth-flip-btc",
+            "eventSlug": "eth-btc",
+            "transactionHash": "0xdef456",
+        },
+    ]
+
+
+@pytest.fixture
 def sample_empty_response():
     return []

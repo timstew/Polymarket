@@ -8,11 +8,11 @@ from streamlit_autorefresh import st_autorefresh
 
 logger = logging.getLogger(__name__)
 
+from src.activity_client import ActivitySocket
 from src.api_client import PolymarketDataClient
 from src.config import (
     AUTOREFRESH_INTERVAL_MS,
     POSITION_POLL_INTERVAL_SEC,
-    TRADE_POLL_INTERVAL_SEC,
 )
 from src.pnl_engine import PnLEngine
 from src.websocket_client import MarketPriceSocket
@@ -25,12 +25,14 @@ def init_session_state():
         st.session_state.api_client = PolymarketDataClient()
     if "price_queue" not in st.session_state:
         st.session_state.price_queue = queue.Queue()
+    if "activity_queue" not in st.session_state:
+        st.session_state.activity_queue = queue.Queue()
     if "ws_client" not in st.session_state:
         st.session_state.ws_client = MarketPriceSocket(st.session_state.price_queue)
+    if "activity_ws" not in st.session_state:
+        st.session_state.activity_ws = ActivitySocket(st.session_state.activity_queue)
     if "last_position_poll" not in st.session_state:
         st.session_state.last_position_poll = 0.0
-    if "last_trade_poll" not in st.session_state:
-        st.session_state.last_trade_poll = 0.0
     if "current_address" not in st.session_state:
         st.session_state.current_address = ""
     if "initialized" not in st.session_state:
@@ -38,7 +40,7 @@ def init_session_state():
 
 
 def load_initial_data(address: str):
-    """Fetch positions and trades on first load or address change."""
+    """Fetch positions and activity on first load or address change."""
     engine = st.session_state.engine
     client = st.session_state.api_client
 
@@ -46,20 +48,25 @@ def load_initial_data(address: str):
         positions = client.get_positions(address)
         engine.load_positions(positions)
 
-        trades = client.get_trades(address, limit=100)
-        for t in trades:
-            if t.transaction_hash:
-                engine._seen_tx_hashes.add(t.transaction_hash)
-            engine.trades.append(t)
-            engine.last_trade_timestamp = max(engine.last_trade_timestamp, t.timestamp)
+        # Load initial trades via /activity endpoint (richer data than /trades)
+        activity_events = client.get_activity(address, limit=150)
+        for event in activity_events:
+            trade = ActivitySocket.activity_to_trade(event)
+            if trade.transaction_hash and trade.transaction_hash not in engine._seen_tx_hashes:
+                engine._seen_tx_hashes.add(trade.transaction_hash)
+                engine.trades.append(trade)
+                engine.last_trade_timestamp = max(engine.last_trade_timestamp, trade.timestamp)
 
-        # Start WebSocket for live prices
+        # Start CLOB WebSocket for live price updates on held assets
         asset_ids = engine.get_asset_ids()
         if asset_ids:
             st.session_state.ws_client.start(asset_ids)
 
+        # Start RTDS WebSocket for real-time trade activity
+        st.session_state.activity_ws.set_target_address(address)
+        st.session_state.activity_ws.start()
+
         st.session_state.last_position_poll = time.time()
-        st.session_state.last_trade_poll = time.time()
         engine.snapshot_pnl()
         st.session_state.initialized = True
     except Exception as e:
@@ -67,7 +74,7 @@ def load_initial_data(address: str):
 
 
 def poll_updates(address: str):
-    """Periodic REST polling for positions and trades."""
+    """Periodic REST polling for positions (trades come via RTDS WebSocket)."""
     engine = st.session_state.engine
     client = st.session_state.api_client
     now = time.time()
@@ -77,32 +84,16 @@ def poll_updates(address: str):
         try:
             positions = client.get_positions(address)
             engine.load_positions(positions)
-            # Update WS subscriptions if assets changed
+            # Update CLOB WS subscriptions if assets changed
             new_ids = engine.get_asset_ids()
             st.session_state.ws_client.update_subscriptions(new_ids)
             st.session_state.last_position_poll = now
         except Exception as e:
             logger.error(f"Position poll failed: {e}")
 
-    # Poll trades
-    if now - st.session_state.last_trade_poll > TRADE_POLL_INTERVAL_SEC:
-        try:
-            after = engine.last_trade_timestamp or None
-            trades = client.get_trades(address, limit=50, after_timestamp=after)
-            # Convert back to raw for dedup loading
-            for t in trades:
-                if t.transaction_hash not in engine._seen_tx_hashes:
-                    if t.transaction_hash:
-                        engine._seen_tx_hashes.add(t.transaction_hash)
-                    engine.trades.append(t)
-                    engine.last_trade_timestamp = max(engine.last_trade_timestamp, t.timestamp)
-            st.session_state.last_trade_poll = now
-        except Exception as e:
-            logger.error(f"Trade poll failed: {e}")
-
 
 def drain_price_queue():
-    """Drain all price updates from the WebSocket queue."""
+    """Drain all price updates from the CLOB WebSocket queue."""
     engine = st.session_state.engine
     q = st.session_state.price_queue
     updated = False
@@ -115,6 +106,28 @@ def drain_price_queue():
             break
     if updated:
         engine.snapshot_pnl()
+
+
+def drain_activity_queue():
+    """Drain real-time trade events from the RTDS activity WebSocket queue."""
+    engine = st.session_state.engine
+    q = st.session_state.activity_queue
+    new_count = 0
+    while not q.empty():
+        try:
+            event = q.get_nowait()
+            trade = ActivitySocket.activity_to_trade(event)
+            if trade.transaction_hash and trade.transaction_hash in engine._seen_tx_hashes:
+                continue
+            if trade.transaction_hash:
+                engine._seen_tx_hashes.add(trade.transaction_hash)
+            engine.trades.append(trade)
+            engine.last_trade_timestamp = max(engine.last_trade_timestamp, trade.timestamp)
+            new_count += 1
+        except queue.Empty:
+            break
+    if new_count:
+        logger.info(f"RTDS: Added {new_count} new trades in real-time")
 
 
 def format_currency(value: float) -> str:
@@ -259,7 +272,8 @@ def main():
             st.divider()
             st.caption(f"Positions: {len(engine.positions)}")
             st.caption(f"Trades loaded: {len(engine.trades)}")
-            st.caption(f"WS price updates: {st.session_state.price_queue.qsize()} queued")
+            st.caption(f"Price WS queued: {st.session_state.price_queue.qsize()}")
+            st.caption(f"Activity WS queued: {st.session_state.activity_queue.qsize()}")
 
     if not address:
         st.info("Enter a Polymarket wallet address in the sidebar to begin monitoring.")
@@ -268,9 +282,12 @@ def main():
     # Detect address change
     if address != st.session_state.current_address:
         st.session_state.ws_client.stop()
+        st.session_state.activity_ws.stop()
         st.session_state.engine = PnLEngine()
         st.session_state.price_queue = queue.Queue()
+        st.session_state.activity_queue = queue.Queue()
         st.session_state.ws_client = MarketPriceSocket(st.session_state.price_queue)
+        st.session_state.activity_ws = ActivitySocket(st.session_state.activity_queue)
         st.session_state.current_address = address
         st.session_state.initialized = False
 
@@ -284,6 +301,7 @@ def main():
 
     if st.session_state.initialized:
         drain_price_queue()
+        drain_activity_queue()
         poll_updates(address)
         st.session_state.engine.snapshot_pnl()
         render_dashboard()

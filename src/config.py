@@ -2,10 +2,12 @@
 DATA_API_BASE = "https://data-api.polymarket.com"
 POSITIONS_ENDPOINT = f"{DATA_API_BASE}/positions"
 TRADES_ENDPOINT = f"{DATA_API_BASE}/trades"
+ACTIVITY_ENDPOINT = f"{DATA_API_BASE}/activity"
 CLOSED_POSITIONS_ENDPOINT = f"{DATA_API_BASE}/closed-positions"
 
 # WebSocket
 CLOB_WSS_URL = "wss://ws-subscriptions-clob.polymarket.com/ws/market"
+RTDS_WSS_URL = "wss://ws-live-data.polymarket.com"
 
 # Polling intervals
 POSITION_POLL_INTERVAL_SEC = 30

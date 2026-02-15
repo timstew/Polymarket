@@ -55,3 +55,22 @@ class PriceUpdate:
     asset_id: str
     price: float
     timestamp: str
+
+
+@dataclass
+class ActivityEvent:
+    """An activity event from the RTDS WebSocket or /activity REST endpoint."""
+    user: str
+    proxy_wallet: str
+    asset: str
+    condition_id: str
+    side: str
+    size: float
+    usdc_size: float
+    price: float
+    timestamp: int
+    title: str
+    outcome: str
+    slug: str = ""
+    event_slug: str = ""
+    transaction_hash: str = ""

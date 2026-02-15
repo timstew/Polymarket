@@ -26,14 +26,19 @@ Hybrid REST polling + WebSocket approach. No authentication required — all dat
 
 ```
 app.py (Streamlit)
-  ├── src/api_client.py      → REST client for data-api.polymarket.com
-  ├── src/pnl_engine.py      → P&L calculation, position state, portfolio aggregation
-  ├── src/websocket_client.py → CLOB Market Channel WebSocket (daemon thread + queue.Queue)
-  ├── src/models.py          → Dataclasses: Position, Trade, PortfolioSummary, PriceUpdate
-  └── src/config.py          → Constants, URLs, polling intervals
+  ├── src/api_client.py       → REST client for data-api.polymarket.com (/positions, /activity)
+  ├── src/pnl_engine.py       → P&L calculation, position state, portfolio aggregation
+  ├── src/websocket_client.py → CLOB Market Channel WebSocket for price updates
+  ├── src/activity_client.py  → RTDS WebSocket for real-time trade activity stream
+  ├── src/models.py           → Dataclasses: Position, Trade, ActivityEvent, PortfolioSummary, PriceUpdate
+  └── src/config.py           → Constants, URLs, polling intervals
 ```
 
-**Data flow**: REST polls `/positions` and `/trades` by wallet address (every 30s / 10s). WebSocket subscribes to CLOB Market Channel for real-time `last_trade_price` events on held assets. Price updates flow through `queue.Queue` → `PnLEngine.apply_price_update()` → recalculates unrealized P&L between REST polls. `streamlit-autorefresh` triggers UI refresh every 5s.
+**Data flow**: Two WebSocket connections run in parallel:
+1. **CLOB WebSocket** (`wss://ws-subscriptions-clob.polymarket.com`) — subscribes to held asset_ids for real-time `last_trade_price` events → updates position prices between REST polls
+2. **RTDS WebSocket** (`wss://ws-live-data.polymarket.com`) — subscribes to `activity` topic, filters by target wallet address → real-time trade feed updates
+
+REST polls `/positions` every 30s for full refresh. Initial trade history loads via `/activity` endpoint. `streamlit-autorefresh` triggers UI refresh every 5s.
 
 **Key Polymarket concepts**: `conditionId` = market identifier, `asset` / `token_id` = YES or NO token within a market, each market has two token_ids. The `/positions` API returns pre-computed P&L fields (`avgPrice`, `cashPnl`, `realizedPnl`) which we trust as source of truth. Users must enter their proxy wallet address, not EOA.
 

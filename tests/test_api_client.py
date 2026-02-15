@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.api_client import PolymarketDataClient
-from src.models import Position, Trade
+from src.models import ActivityEvent, Position, Trade
 
 
 class TestGetPositions:
@@ -117,6 +117,55 @@ class TestGetTrades:
 
         params = mock_get.call_args[1]["params"]
         assert "after" not in params
+
+
+class TestGetActivity:
+    def test_returns_activity_events(self, sample_activity_response):
+        client = PolymarketDataClient()
+        with patch.object(client, "_get_json", return_value=sample_activity_response):
+            events = client.get_activity("0xuser123")
+
+        assert len(events) == 2
+        assert all(isinstance(e, ActivityEvent) for e in events)
+
+    def test_activity_fields_mapped_correctly(self, sample_activity_response):
+        client = PolymarketDataClient()
+        with patch.object(client, "_get_json", return_value=sample_activity_response):
+            events = client.get_activity("0xuser123")
+
+        e = events[0]
+        assert e.user == "0xuser123"
+        assert e.proxy_wallet == "0xuser123"
+        assert e.side == "BUY"
+        assert e.size == 50.0
+        assert e.usdc_size == 22.50
+        assert e.price == 0.45
+        assert e.timestamp == 1672290701
+        assert e.title == "Will BTC reach 100k?"
+        assert e.slug == "btc-100k"
+        assert e.event_slug == "btc-price"
+        assert e.transaction_hash == "0xabc123"
+
+    def test_empty_activity(self, sample_empty_response):
+        client = PolymarketDataClient()
+        with patch.object(client, "_get_json", return_value=sample_empty_response):
+            events = client.get_activity("0xuser123")
+
+        assert events == []
+
+    def test_passes_correct_params(self):
+        client = PolymarketDataClient()
+        mock_get = MagicMock(return_value=[])
+        client._get_json = mock_get
+        client.get_activity("0xuser123", limit=50)
+
+        mock_get.assert_called_once()
+        call_args = mock_get.call_args
+        url = call_args[0][0]
+        params = call_args[1]["params"]
+        assert "activity" in url
+        assert params["user"] == "0xuser123"
+        assert params["limit"] == 50
 
 
 class TestGetJson:
