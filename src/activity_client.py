@@ -1,10 +1,12 @@
 import json
 import logging
 import queue
+import ssl
 import threading
 import time
 from typing import Optional
 
+import certifi
 from websocket import WebSocketApp
 
 from src.config import RTDS_WSS_URL
@@ -45,9 +47,10 @@ class ActivitySocket:
 
     def _run_ws(self) -> None:
         backoff = 1
+        sslopt = {"context": ssl.create_default_context(cafile=certifi.where())}
         while self._running:
             try:
-                self.ws.run_forever()
+                self.ws.run_forever(sslopt=sslopt)
             except Exception:
                 logger.exception("RTDS WebSocket run_forever error")
             if self._running:
