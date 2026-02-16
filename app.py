@@ -71,6 +71,7 @@ def load_initial_data(address: str):
         st.session_state.activity_ws.start()
 
         st.session_state.last_position_poll = time.time()
+        engine.capture_baseline()
         engine.snapshot_pnl()
         st.session_state.initialized = True
     except Exception as e:
@@ -164,7 +165,8 @@ def render_trade_feed():
             column_config={
                 "Link": st.column_config.LinkColumn("Market Link", display_text="Open"),
                 "Size": st.column_config.NumberColumn(format="%.2f"),
-                "Price": st.column_config.NumberColumn(format="$.4f"),
+                "Price": st.column_config.NumberColumn(format="$%.4f"),
+                "Cost": st.column_config.NumberColumn(format="$%.2f"),
             },
         )
     # Update sidebar trade count via caption in fragment
@@ -176,6 +178,7 @@ def render_dashboard():
     summary = engine.get_portfolio_summary()
 
     # Portfolio summary metrics
+    deltas = engine.get_session_deltas()
     col1, col2, col3, col4, col5 = st.columns(5)
     with col1:
         st.metric("Portfolio Value", format_currency(summary.total_current_value))
@@ -190,12 +193,14 @@ def render_dashboard():
             ),
         )
     with col3:
-        st.metric("Realized P&L", format_pnl(summary.total_realized_pnl))
+        st.metric(
+            "Realized P&L",
+            format_pnl(deltas["realized_delta"]),
+        )
     with col4:
         st.metric(
             "Total P&L",
-            format_pnl(summary.total_pnl),
-            delta=format_pct(summary.total_pnl_percent),
+            format_pnl(deltas["total_delta"]),
         )
     with col5:
         st.metric("Markets", summary.num_positions)
@@ -218,10 +223,10 @@ def render_dashboard():
                 hide_index=True,
                 column_config={
                     "Link": st.column_config.LinkColumn("Market Link", display_text="Open"),
-                    "Avg Price": st.column_config.NumberColumn(format="$.4f"),
-                    "Cur Price": st.column_config.NumberColumn(format="$.4f"),
-                    "Value": st.column_config.NumberColumn(format="$.2f"),
-                    "Cost": st.column_config.NumberColumn(format="$.2f"),
+                    "Avg Price": st.column_config.NumberColumn(format="$%.4f"),
+                    "Cur Price": st.column_config.NumberColumn(format="$%.4f"),
+                    "Value": st.column_config.NumberColumn(format="$%.2f"),
+                    "Cost": st.column_config.NumberColumn(format="$%.2f"),
                     "P&L": st.column_config.NumberColumn(format="$%.2f"),
                     "P&L %": st.column_config.NumberColumn(format="%.2f%%"),
                     "Realized": st.column_config.NumberColumn(format="$%.2f"),

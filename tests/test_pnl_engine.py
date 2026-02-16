@@ -344,7 +344,10 @@ class TestDataFrames:
         assert len(df) == 2
         assert "Side" in df.columns
         assert "Price" in df.columns
+        assert "Cost" in df.columns
         assert "Link" in df.columns
+        # Cost = Size * Price (50 * 0.45 = 22.50)
+        assert df.iloc[0]["Cost"] == pytest.approx(22.50)
 
     def test_trades_dataframe_limit(self, engine, sample_trade_response):
         engine.load_trades_from_raw(sample_trade_response)
@@ -360,3 +363,35 @@ class TestGetAssetIds:
 
     def test_empty_when_no_positions(self, engine):
         assert engine.get_asset_ids() == []
+
+
+class TestSessionDeltas:
+    def test_tracks_total_delta(self, engine, two_positions):
+        """total_delta = current total_pnl minus baseline total_pnl."""
+        engine.load_positions(two_positions)
+        engine.capture_baseline()
+
+        # Simulate a price increase on token_a (0.45 → 0.70)
+        update = PriceUpdate(asset_id="token_a", price=0.70, timestamp="1000")
+        engine.apply_price_update(update)
+
+        deltas = engine.get_session_deltas()
+        # Baseline total_pnl was 7.50 (unrealized 2.0 + realized 5.50)
+        # After update: token_a cash_pnl = 70 - 45 = 25, token_b = -10
+        # New unrealized = 15, realized still 5.50, total = 20.50
+        # Delta = 20.50 - 7.50 = 13.0
+        assert deltas["total_delta"] == pytest.approx(13.0)
+        # Realized didn't change (only price moved, no trades)
+        assert deltas["realized_delta"] == pytest.approx(0.0)
+
+    def test_no_baseline_returns_zeros(self, engine):
+        deltas = engine.get_session_deltas()
+        assert deltas["realized_delta"] == 0.0
+        assert deltas["total_delta"] == 0.0
+
+    def test_no_change_returns_zeros(self, engine, two_positions):
+        engine.load_positions(two_positions)
+        engine.capture_baseline()
+        deltas = engine.get_session_deltas()
+        assert deltas["realized_delta"] == pytest.approx(0.0)
+        assert deltas["total_delta"] == pytest.approx(0.0)

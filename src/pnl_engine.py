@@ -16,6 +16,7 @@ class PnLEngine:
         self.last_trade_timestamp: int = 0
         self._seen_tx_hashes: set[str] = set()
         self.closed_realized_pnl: float = 0.0
+        self._baseline_pnl: Optional[PortfolioSummary] = None
         self._client = PolymarketDataClient()
 
     def load_positions(self, positions: list[Position]) -> None:
@@ -74,6 +75,24 @@ class PnLEngine:
             total_pnl_percent=pct,
             num_positions=len({p.condition_id for p in positions}),
         )
+
+    def capture_baseline(self) -> None:
+        """Record the current P&L as the session baseline."""
+        self._baseline_pnl = self.get_portfolio_summary()
+
+    def get_session_deltas(self) -> dict[str, float]:
+        """Return realized and total P&L change since session start.
+
+        If no baseline captured yet, returns zeros.
+        """
+        if self._baseline_pnl is None:
+            return {"realized_delta": 0.0, "total_delta": 0.0}
+
+        current = self.get_portfolio_summary()
+        return {
+            "realized_delta": current.total_realized_pnl - self._baseline_pnl.total_realized_pnl,
+            "total_delta": current.total_pnl - self._baseline_pnl.total_pnl,
+        }
 
     def snapshot_pnl(self) -> None:
         summary = self.get_portfolio_summary()
@@ -176,6 +195,7 @@ class PnLEngine:
                     "Outcome": t.outcome,
                     "Size": t.size,
                     "Price": t.price,
+                    "Cost": t.size * t.price,
                     "Link": url,
                 }
             )
@@ -184,4 +204,7 @@ class PnLEngine:
     def get_pnl_chart_data(self) -> pd.DataFrame:
         if not self.pnl_history:
             return pd.DataFrame()
-        return pd.DataFrame(self.pnl_history, columns=["time", "pnl"])
+        baseline = self._baseline_pnl.total_pnl if self._baseline_pnl else 0.0
+        df = pd.DataFrame(self.pnl_history, columns=["time", "pnl"])
+        df["pnl"] = df["pnl"] - baseline
+        return df
